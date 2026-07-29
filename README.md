@@ -12,6 +12,10 @@ compatible with any other plugin. Pairs well with the Dynamic Actor Plugin (give
 spawned actors always-on behaviors) and actor-by-index plugins (configure the spawned
 actor via the returned index), but requires neither.
 
+
+https://github.com/user-attachments/assets/2a57740a-d4d5-4352-9805-f5d923d2a329
+
+
 ## Usage
 
 1. **Make the pool**: place N actors consecutively (created one after another) in the
