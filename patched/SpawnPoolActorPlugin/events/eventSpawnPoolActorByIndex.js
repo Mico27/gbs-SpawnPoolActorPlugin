@@ -16,7 +16,7 @@ export const fields = [
     type: "value",
     defaultValue: {
       type: "number",
-      value: 0,
+      value: 1,
     },
   },
   {
