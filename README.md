@@ -1,10 +1,19 @@
 # gbs-SpawnPoolActorPlugin
 
-**Version 4.3.0 — Requires GB Studio ≥ 4.3.0**
+**Version 4.3.0. Requires GB Studio 4.3.0 or newer.**
 
-Spawn actors at runtime on the Game Boy — where actors can't actually be created — by recycling a **pool of pre-placed scene actors**. One event does the engine part: **Spawn Actor From Pool** positions and activates the next inactive actor of a pool and writes its actor index to a variable. Everything else — timing, velocity, movement, spawn point, randomness, on/off — is plain scripting.
+Spawns actors while the game runs by recycling a group of actors you place in the scene ahead of
+time and leave deactivated. The Game Boy cannot create actors from nothing, so this is how bullets,
+enemy waves and particles get done.
 
-Works in every scene type. No stock engine files are overridden, so it is compatible with any other plugin. Pairs well with the Dynamic Actor Plugin (give spawned actors always-on behaviors) and the Actor By Index Plugin (configure the spawned actor via the returned index), but requires neither.
+One event does the work. **Spawn Actor From Pool** takes the next unused actor from the group,
+puts it where you ask, activates it, and writes its actor index to a variable. Timing, speed,
+movement, spawn point, randomness and switching the spawner on and off are all normal scripting.
+
+Works in every scene type and replaces no engine files, so it sits alongside any other plugin. It
+pairs well with the Dynamic Actor plugin, which gives spawned actors always-on behaviour, and the
+Actor By Index plugin, which configures a spawned actor from the index this event returns. Neither
+is required.
 
 https://github.com/user-attachments/assets/2a57740a-d4d5-4352-9805-f5d923d2a329
 
@@ -16,104 +25,158 @@ https://github.com/user-attachments/assets/2a57740a-d4d5-4352-9805-f5d923d2a329
 2. [Project Setup](#project-setup)
 3. [Size Limits and Restrictions](#size-limits-and-restrictions)
 4. [Events Reference](#events-reference)
-5. [Memory Footprint](#memory-footprint)
-6. [Bank 0 (HOME) Usage](#bank-0-home-usage)
-7. [Changelog](#changelog)
+5. [FAQ](#faq)
+6. [Memory Footprint](#memory-footprint)
+7. [Bank 0 (HOME) Usage](#bank-0-home-usage)
+8. [Changelog](#changelog)
 
 ---
 
 ## Concepts
 
-### What is a pool?
+### What a pool is
 
-A pool is simply a run of actors placed one after another in a scene, all of them deactivated. "Spawning" moves the next inactive actor of that run to a position and activates it; "despawning" is just deactivating it again, which returns it to the pool.
+A pool is a run of actors placed one after another in a scene, all deactivated. Spawning moves the
+next unused one to a position and activates it. Despawning deactivates it again, which puts it back
+in the pool.
 
-Because the actors are ordinary scene actors, everything you can normally set up on an actor — its sprite, its *On Init* script, its movement, its collision — applies to the spawned copies too.
+They are ordinary scene actors, so everything you can set up on an actor applies to the spawned
+copies: sprite, On Init script, movement, collision.
 
-### Pool ordering
+### How a pool is identified
 
-A pool is defined by its **first actor** plus a **size**: the first actor and the next *size − 1* actors in scene actor order. Actor order is creation order in the scene, so place the pool's actors consecutively and don't create unrelated actors in between.
+A pool is its **first actor** plus a **size**: that actor and the next few after it in scene actor
+order. Actor order follows the order you created them, so place a pool's actors one after another
+and add nothing unrelated in between.
 
 ---
 
 ## Project Setup
 
-### 1. Make the pool
+### 1. Build the pool
 
-Place N actors consecutively in the scene. Don't mark them pinned or persistent.
+Place the actors one after another in the scene. Leave them unpinned and non-persistent.
 
-In each pool actor's **On Init**, set up whatever the spawned actor should do (for example a Dynamic Actor behavior plus a velocity, or nothing at all for plain actors), then add **Deactivate Actor**. The setup survives deactivation, so spawned actors resume it.
+In each one's **On Init** script, set up what a spawned copy should do, for example a Dynamic Actor
+behaviour and a speed, then add **Deactivate Actor**. That setup survives deactivation, so spawned
+copies carry on from it.
 
 ### 2. Spawn from any script
 
-Call **Spawn Actor From Pool** with the first pool actor, the pool size, and the X/Y position in pixels.
+Call **Spawn Actor From Pool** with the first pool actor, the pool size, and the X and Y position
+in pixels.
 
-### 3. Let actors return to the pool
+### 3. Let actors go back to the pool
 
-Spawned actors return to the pool automatically when the engine deactivates them off screen. Single-screen scenes never deactivate on-screen actors, so deactivate them from a script when they're done instead.
+Spawned actors return automatically when GB Studio deactivates them off screen. Single-screen
+scenes never deactivate an actor that is on screen, so deactivate those from a script when they are
+finished.
 
-### 4. Per-spawn configuration (optional)
+### 4. Configure each spawn (optional)
 
-When spawns need to differ from one another, read the spawned index from the result variable and drive actor-by-index events with it.
+To make spawns differ, read the index from the result variable and feed it to the actor-by-index
+events.
 
 ### Recipes
 
-- **Cannon**: cannon actor update script = *Loop* → *Wait 90 frames* → *Spawn Actor From Pool* at the muzzle position.
-- **Random off-screen spawns**: *Loop* → *Wait (random frames)* → *Spawn Actor From Pool* at (random X, just-below-screen Y).
-- **Toggleable spawner**: wrap the spawn call in an *If variable* check.
+- **Cannon**: cannon actor's update script runs **Loop**, then **Wait 90 frames**, then **Spawn
+  Actor From Pool** at the muzzle position.
+- **Random off-screen spawns**: **Loop**, then **Wait** a random number of frames, then **Spawn
+  Actor From Pool** at a random X and a Y just below the screen.
+- **Toggleable spawner**: wrap the spawn call in an **If variable** check.
 
 ---
 
 ## Size Limits and Restrictions
 
-- The pool size is the **maximum number of simultaneously spawned actors**. When every pool actor is already active the spawn fails and the result variable is set to **255**.
+- The pool size is the **most actors you can have spawned at once**. When they are all in use the
+  spawn fails and the result variable is set to **255**.
 - Pool actors must be **consecutive** in scene actor order.
 - Pool actors must not be **pinned or persistent**.
-- Each spawn scans the pool, costing up to *size* flag checks.
+- Each spawn walks the pool, so a large pool costs a few more checks per call.
 
 ---
 
 ## Events Reference
 
-All events appear under the **Actor** group in the script editor.
-
----
+Both events appear under the **Actor** group in the script editor.
 
 ### Spawn Actor From Pool
 
-**`EVENT_SPAWN_POOL_ACTOR`**
-
-Positions and activates the next inactive actor of a pool, and writes its actor index to a variable.
+Positions and activates the next unused actor of a pool, and writes its index to a variable.
 
 | Field | Description |
 |-------|-------------|
-| First pool actor | First actor of the pool (the pool is this actor plus the next *size − 1* actors in scene actor order). |
-| Pool size | Number of pool actors, i.e. the maximum number spawned at once. |
+| First pool actor | First actor of the pool. The pool is this actor plus the next few after it in scene actor order. |
+| Pool size | How many actors the pool holds, which is the most that can be spawned at once. |
 | X (px) | Horizontal spawn position in pixels. |
 | Y (px) | Vertical spawn position in pixels. |
-| Variable | Receives the spawned actor's index; **255** means the pool was empty. |
-
----
+| Variable | Receives the spawned actor's index. **255** means the pool was empty. |
 
 ### Spawn Actor From Pool By Index
 
-**`EVENT_SPAWN_POOL_ACTOR_BY_INDEX`**
-
-Same event, but the first pool actor is given as a raw actor index (a value or expression), the same convention used by the [Actor By Index Plugin](https://github.com/Mico27/gbs-ActorByIndexPlugin). Use this when the pool's starting index is computed at runtime, or to avoid an actor-picker reference when scripting pools generically.
+The same event, with the first pool actor given as an index, a value or an expression, the
+convention used by the [Actor By Index plugin](https://github.com/Mico27/gbs-ActorByIndexPlugin).
+Use it when the pool's starting index is worked out while the game runs.
 
 | Field | Description |
 |-------|-------------|
 | First pool actor index | Index of the first actor of the pool. |
-| Pool size | Number of pool actors, i.e. the maximum number spawned at once. |
+| Pool size | How many actors the pool holds, which is the most that can be spawned at once. |
 | X (px) | Horizontal spawn position in pixels. |
 | Y (px) | Vertical spawn position in pixels. |
-| Variable | Receives the spawned actor's index; **255** means the pool was empty. |
+| Variable | Receives the spawned actor's index. **255** means the pool was empty. |
+
+---
+
+## FAQ
+
+**Can I create actors out of nothing while the game runs?**
+No, and no plugin can. The Game Boy fixes the actor list when the scene loads. A pool gets you the
+same result by keeping spare actors ready.
+
+**How do I fire bullets from a cannon?**
+Place eight deactivated bullet actors in a row, give each a **Deactivate Actor** at the end of its
+On Init, and have the cannon's update script call **Spawn Actor From Pool** on a timer at the
+muzzle position.
+
+**My spawn returned 255. What does that mean?**
+Every actor in the pool is already active. Either raise the pool size or make spawned actors
+deactivate sooner.
+
+**How do spawned actors get cleaned up?**
+GB Studio deactivates actors that leave the screen, and that returns them to the pool. In a
+single-screen scene nothing leaves, so deactivate them from a script when they are done.
+
+**Can each spawned actor behave differently?**
+Yes. The event writes the spawned actor's index into a variable. Pass that to the actor-by-index
+events to set its speed, sprite, direction or anything else per spawn.
+
+**Do the pool actors have to be next to each other?**
+Yes, consecutive in the order you created them. Creating an unrelated actor in the middle of the
+run breaks the pool.
+
+**How many actors can a pool hold?**
+As many as the scene allows. Every pool actor is a real scene actor, so it counts against the
+scene's actor limit and its sprite tiles.
+
+**Does it need the Dynamic Actor or Actor By Index plugin?**
+No. They are useful alongside it and neither is required.
+
+**Does it clash with other plugins?**
+No. It replaces no engine files and works in every scene type.
+
+**Can one scene have several pools?**
+Yes. Each spawn event names its own first actor and size, so keep each pool's actors together and
+point the events at the right starting actor.
 
 ---
 
 ## Memory Footprint
 
-Measured against the stock GB Studio **4.3.0-e1** engine by `measure_plugin_memory.js` (per-file SDCC compile with GB Studio's own build flags, at default engine settings; report of 2026-08-13). Figures are this plugin's *delta* versus stock — a file that replaces a stock engine file counts only the difference, which is why a plugin can come out negative. Using the plugin's events additionally compiles a few bytes of GBVM script per call into your project's script banks, on top of the fixed cost below.
+Measured against the stock GB Studio **4.3.0-e1** engine at default engine settings, report of
+2026-08-13. Figures are the difference against a stock project. Each event you use also compiles a
+few bytes of script into your project, on top of the fixed cost below.
 
 | Budget | Cost |
 |---|---|
@@ -121,10 +184,13 @@ Measured against the stock GB Studio **4.3.0-e1** engine by `measure_plugin_memo
 | WRAM | 0 bytes |
 | Banked ROM | +458 bytes |
 
-- **Bank 0:** nothing. Every function the plugin adds is compiled into a switchable ROM bank.
-- **WRAM:** none — spawning reuses actors the scene already has.
-- **Banked ROM:** 458 bytes for the spawn helper.
-- **Engine WRAM headroom:** a stock GB Studio 4.3.0 project leaves about **854 bytes** of WRAM free (usable engine WRAM is 7,776 bytes at 0xC0A0–0xDF00; the stock engine uses 6,922). With this plugin installed roughly **854 bytes** remain. That does not change with the number of global variables your project defines: the script memory array is a fixed 3,584 bytes at stock engine settings (VM_HEAP_SIZE + VM_MAX_CONTEXTS × VM_CONTEXT_STACK_SIZE = 768 + 16 × 64 words).
+- **Bank 0:** nothing. Everything the plugin adds is compiled into a switchable ROM bank.
+- **WRAM:** none. Spawning reuses actors the scene already has.
+- **Banked ROM:** 458 bytes for the spawn code.
+- **Engine WRAM headroom:** a stock GB Studio 4.3.0 project leaves about **854 bytes** of WRAM
+  free (the engine has 7,776 bytes to work with and uses 6,922 of them). With this plugin
+  installed roughly **854 bytes** remain. Adding more global variables to your project does not
+  change that figure, because script memory is a fixed 3,584 byte block at stock engine settings.
 - **SRAM:** not used.
 
 ---
@@ -132,17 +198,16 @@ Measured against the stock GB Studio **4.3.0-e1** engine by `measure_plugin_memo
 <!-- BANK0:BEGIN -->
 ## Bank 0 (HOME) Usage
 
-Bank 0 is the 16 KB non-switchable ROM bank that the GB Studio engine core,
-the interrupt handlers and the GBDK runtime all share. Banked ROM is cheap
-(add another bank), bank 0 is not, so it is usually the first thing a project
-runs out of.
+Bank 0 is the 16 KB fixed ROM bank shared by the GB Studio engine core, the
+interrupt handlers and the GBDK runtime. Extra banked ROM is cheap to add,
+bank 0 is not, so bank 0 is usually the first thing a project runs out of.
 
 | | Bytes |
 |---|---|
 | Bank 0 used by this plugin | **0** |
 
-**This plugin costs nothing in bank 0.** Every one of its functions is compiled
-into a switchable ROM bank; nothing it adds is resident in bank 0.
+**This plugin costs nothing in bank 0.** Everything it adds is compiled into a
+switchable ROM bank.
 <!-- BANK0:END -->
 
 ## Changelog
@@ -150,8 +215,8 @@ into a switchable ROM bank; nothing it adds is resident in bank 0.
 Grouped by the date each change was merged into the official
 [gb-studio-plugins](https://github.com/gb-studio-dev/gb-studio-plugins) repository.
 
-Only bug fixes, new features and feature changes are listed. Engine version
-bumps, patch regeneration, packaging fixes and documentation edits are omitted.
+Only bug fixes, new features and feature changes are listed. Engine version bumps, patch
+regeneration, packaging fixes and documentation edits are omitted.
 
 ### 2026-08-02
 
@@ -159,4 +224,5 @@ bumps, patch regeneration, packaging fixes and documentation edits are omitted.
 
 ### 2026-07-16
 
-- Initial release: runtime actor spawning through a pre-placed pool of deactivated actors.
+- Initial release: spawning actors while the game runs, through a group of deactivated actors
+  placed in the scene.
